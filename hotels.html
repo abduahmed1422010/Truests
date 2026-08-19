@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>الفنادق</title>
+<style>
+:root{--bg-dark:#121212;--bg-card:#1f1f1f;--gold:#ffc107;--blue-royal:#4a6fa5;--text-light:#e0e0e0;--border:#333;--red:#cf6679;--green:#4caf50;--orange:#ff9800}
+body{background:var(--bg-dark);color:var(--text-light);font-family:'Segoe UI',sans-serif;margin:0;padding:0}
+.header{display:flex;justify-content:space-between;align-items:center;padding:15px;background:var(--bg-card);border-bottom:1px solid var(--border);flex-wrap:wrap;gap:10px}
+.header h1{color:var(--gold);margin:0}.btn{padding:8px 15px;border:none;border-radius:6px;cursor:pointer;font-weight:bold;text-decoration:none;transition:.3s}.btn-blue{background:var(--blue-royal);color:#fff}.btn-blue:hover{background:#3b5b82}.btn-gold{background:var(--gold);color:#000}
+.container{max-width:1200px;margin:20px auto;padding:0 20px}.filters{display:flex;gap:15px;margin:20px 0;flex-wrap:wrap;align-items:center}.filters input,.filters select{padding:8px 12px;border-radius:5px;border:1px solid var(--blue-royal);background:#2a2a2a;color:#fff;flex:1;min-width:150px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:20px}.card{background:var(--bg-card);border-radius:10px;overflow:hidden;border:1px solid var(--blue-royal);transition:.3s;display:flex;flex-direction:column}.card:hover{border-color:var(--gold);transform:translateY(-3px)}.card img{width:100%;height:200px;object-fit:cover}.card-body{padding:15px;flex:1;display:flex;flex-direction:column}.card-body h3{color:var(--gold);margin:0 0 8px}.card-body p{margin:4px 0;font-size:14px;color:#aaa}.card-body .rating{color:var(--gold)}.card-actions{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}.card-actions button{flex:1;padding:8px;border:none;border-radius:5px;cursor:pointer;font-weight:bold;color:#fff}.btn-order{background:var(--green)}.btn-dir{background:var(--blue-royal)}.btn-comments{background:var(--orange)}.no-data{text-align:center;color:var(--gold);margin-top:50px;display:none}.footer{text-align:center;padding:20px;border-top:1px solid var(--border);color:#666;margin-top:30px}
+</style>
+</head>
+<body>
+<div class="header"><h1>🏨 الفنادق القريبة</h1><a href="main_services.html" class="btn btn-blue">🔙 الخدمات</a></div>
+<div class="container">
+<div class="filters"><input type="text" id="searchInput" placeholder="بحث باسم الفندق..."><select id="ratingFilter"><option value="0">جميع التقييمات</option><option value="1">⭐ 1 فما فوق</option><option value="2">⭐⭐ 2 فما فوق</option><option value="3">⭐⭐⭐ 3 فما فوق</option><option value="4">⭐⭐⭐⭐ 4 فما فوق</option><option value="5">⭐⭐⭐⭐⭐ 5 فقط</option></select><button onclick="loadHotels()" class="btn btn-gold">🔍 بحث</button></div>
+<div id="loader" style="text-align:center;color:var(--gold);display:none;">جاري التحميل...</div><div class="grid" id="hotelsGrid"></div><p id="noData" class="no-data">❌ لا توجد فنادق متاحة حالياً.</p>
+</div><div class="footer">جميع الحقوق محفوظة لـ © عبدالرحمن احمد</div>
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.1.0/firebase-app.js";
+import {getDatabase,ref,get} from "https://www.gstatic.com/firebasejs/10.1.0/firebase-database.js";
+const firebaseConfig={apiKey:"AIzaSyDpVqFWJfB4rA2-NA4QIl1w07e2LFQaYic",authDomain:"tourguideapp-313c1.firebaseapp.com",databaseURL:"https://tourguideapp-313c1-default-rtdb.firebaseio.com",projectId:"tourguideapp-313c1",storageBucket:"tourguideapp-313c1.appspot.com",messagingSenderId:"1036127588385",appId:"1:1036127588385:web:d144dba8f70fe094395360"};
+const app=initializeApp(firebaseConfig),db=getDatabase(app);
+window.loadHotels=async function(){const grid=document.getElementById('hotelsGrid'),loader=document.getElementById('loader'),noData=document.getElementById('noData'),search=document.getElementById('searchInput').value.toLowerCase(),minRating=parseInt(document.getElementById('ratingFilter').value);loader.style.display='block';grid.innerHTML='';noData.style.display='none';try{const snap=await get(ref(db,'hotels'));if(!snap.exists())throw new Error('لا توجد فنادق');let hotels=Object.values(snap.val());if(search)hotels=hotels.filter(h=>(h.name||'').toLowerCase().includes(search));hotels=hotels.filter(h=>(h.rating||5)>=minRating);loader.style.display='none';if(!hotels.length){noData.style.display='block';return}hotels.forEach(h=>{const card=document.createElement('div');card.className='card';const img=h.photoBase64||'https://via.placeholder.com/300x200/4a6fa5/ffffff?text=🏨';card.innerHTML=`<img src="${img}" alt="${h.name}"><div class="card-body"><h3>${h.name}</h3><p class="rating">⭐ ${h.rating||5}/5</p><p>السعر الليلي: ${h.priceNight||'غير محدد'}</p><p>السعر الأسبوعي: ${h.priceWeek||'غير محدد'}</p><p>السعر الشهري: ${h.priceMonth||'غير محدد'}</p><p style="font-size:12px;color:#666;">${h.extras||''}</p><div class="card-actions"><button class="btn-order" onclick="orderHotel('${h.code||''}','${h.name}')">📞 حجز</button>${h.gmapsLink?`<button class="btn-dir" onclick="window.open('${h.gmapsLink}','_blank')">📍 اتجاهات</button>`:''}<button class="btn-comments" onclick="viewComments('${h.code||''}','${h.name}')">💬 تعليقات</button></div></div>`;grid.appendChild(card)})}catch(err){loader.style.display='none';noData.style.display='block';noData.textContent='❌ فشل تحميل بيانات الفنادق.';console.error(err)}};
+window.orderHotel=(code,name)=>alert(`طلب حجز في ${name}\nسيتم إرسال طلبك إلى الإدارة.`);
+window.viewComments=(code,name)=>alert(`عرض تعليقات ${name}\n(سيتم إضافتها قريباً)`);
+document.addEventListener('DOMContentLoaded',loadHotels);
+</script>
+</body>
+</html>

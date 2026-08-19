@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>المحادثات</title>
+<style>
+:root {
+    --bg-dark: #121212;
+    --bg-card: #1f1f1f;
+    --gold: #ffc107;
+    --blue-royal: #4a6fa5;
+    --text-light: #e0e0e0;
+    --border: #333;
+}
+body { background: var(--bg-dark); color: var(--text-light); font-family: 'Segoe UI', sans-serif; margin:0; padding:0; }
+.header { display: flex; justify-content: space-between; align-items: center; padding: 15px; background: var(--bg-card); border-bottom: 1px solid var(--border); }
+.header h1 { color: var(--gold); margin: 0; }
+.btn { padding: 8px 15px; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; text-decoration: none; transition: 0.3s; }
+.btn-blue { background: var(--blue-royal); color: #fff; }
+.container { max-width: 900px; margin: 20px auto; padding: 0 20px; }
+.chat-item { display: flex; align-items: center; padding: 12px 15px; background: var(--bg-card); border-radius: 8px; margin-bottom: 8px; border: 1px solid var(--border); transition: 0.3s; cursor: pointer; }
+.chat-item:hover { border-color: var(--gold); background: #2a2a2a; }
+.chat-item .avatar { width: 50px; height: 50px; border-radius: 50%; background: var(--blue-royal); display: flex; justify-content: center; align-items: center; font-size: 24px; margin-left: 15px; flex-shrink: 0; }
+.chat-item .info { flex:1; }
+.chat-item .info .name { font-weight: bold; color: var(--gold); }
+.chat-item .info .role { color: #aaa; font-size: 0.85em; }
+.chat-item .info .last-msg { color: #888; font-size: 0.85em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 200px; }
+.chat-item .time { color: #666; font-size: 0.75em; }
+.no-data { text-align: center; color: var(--gold); margin-top: 50px; display: none; }
+</style>
+</head>
+<body>
+<div class="header">
+    <h1>💬 المحادثات</h1>
+    <a href="main_services.html" class="btn btn-blue">🔙 الخدمات</a>
+</div>
+<div class="container">
+    <div id="loader" style="text-align:center;color:var(--gold);display:none;">جاري التحميل...</div>
+    <div id="chatsList"></div>
+    <p id="noData" class="no-data">لا توجد محادثات حالياً.</p>
+</div>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.1.0/firebase-app.js";
+import { getDatabase, ref, get, onValue } from "https://www.gstatic.com/firebasejs/10.1.0/firebase-database.js";
+const firebaseConfig = {
+    apiKey: "AIzaSyDpVqFWJfB4rA2-NA4QIl1w07e2LFQaYic",
+    authDomain: "tourguideapp-313c1.firebaseapp.com",
+    databaseURL: "https://tourguideapp-313c1-default-rtdb.firebaseio.com",
+    projectId: "tourguideapp-313c1",
+    storageBucket: "tourguideapp-313c1.appspot.com",
+    messagingSenderId: "1036127588385",
+    appId: "1:1036127588385:web:d144dba8f70fe094395360"
+};
+const app = initializeApp(firebaseConfig);
+const db = getDatabase(app);
+const touristData = JSON.parse(sessionStorage.getItem('touristData') || '{}');
+const currentTicket = sessionStorage.getItem('currentTicket');
+
+function loadChats() {
+    const container = document.getElementById('chatsList');
+    const loader = document.getElementById('loader');
+    const noData = document.getElementById('noData');
+    container.innerHTML = '';
+    loader.style.display = 'block';
+    noData.style.display = 'none';
+
+    // جلب جميع المحادثات التي فيها هذا السائح (باستخدام رقم هاتفه)
+    onValue(ref(db, 'chats'), snap => {
+        loader.style.display = 'none';
+        const data = snap.val();
+        if (!data) { noData.style.display = 'block'; return; }
+        const chats = [];
+        for (const [assistantId, chatData] of Object.entries(data)) {
+            const users = chatData.users || {};
+            const messages = chatData.messages || {};
+            const msgList = Object.values(messages);
+            const lastMsg = msgList.length ? msgList[msgList.length - 1] : null;
+            // البحث عن هذا السائح في المستخدمين
+            let found = false;
+            let userName = '';
+            for (const [phone, userInfo] of Object.entries(users)) {
+                if (phone === touristData.phone) {
+                    found = true;
+                    userName = userInfo.name || touristData.name;
+                    break;
+                }
+            }
+            if (!found) continue;
+            // الحصول على اسم المساعد من قاعدة بيانات المساعدين
+            const assistantName = getAssistantName(assistantId);
+            chats.push({
+                assistantId,
+                assistantName,
+                lastMsg: lastMsg ? (lastMsg.text || 'صورة/موقع') : 'لا توجد رسائل',
+                time: lastMsg ? new Date(lastMsg.timestamp).toLocaleString('ar-EG') : '',
+                userName
+            });
+        }
+        if (!chats.length) { noData.style.display = 'block'; return; }
+        chats.sort((a,b) => (a.time > b.time) ? -1 : 1);
+        chats.forEach(c => {
+            const div = document.createElement('div');
+            div.className = 'chat-item';
+            div.innerHTML = `
+                <div class="avatar">👤</div>
+                <div class="info">
+                    <div class="name">${c.assistantName || 'مساعد'}</div>
+                    <div class="role">${c.userName}</div>
+                    <div class="last-msg">${c.lastMsg}</div>
+                </div>
+                <div class="time">${c.time || 'الآن'}</div>
+            `;
+            div.onclick = () => {
+                window.location.href = `chat_page.html?code=${c.assistantId}&name=${encodeURIComponent(c.assistantName || 'مساعد')}`;
+            };
+            container.appendChild(div);
+        });
+    });
+}
+
+// دالة للحصول على اسم المساعد من بياناته
+async function getAssistantName(appId) {
+    try {
+        const snap = await get(ref(db, '/'));
+        const data = snap.val();
+        const all = [].concat(
+            Object.values(data.assistants_guides || {}),
+            Object.values(data.assistants_companions || {}),
+            Object.values(data.assistants_drivers || {})
+        );
+        const found = all.find(a => a.appId === appId);
+        return found ? found.name : 'مساعد';
+    } catch(e) { return 'مساعد'; }
+}
+
+document.addEventListener('DOMContentLoaded', loadChats);
+</script>
+</body>
+</html>

@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>خدمات السائح</title>
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+    <style>
+:root {
+    --bg-dark: #121212;
+    --bg-card: #1f1f1f;
+    --gold: #ffc107;
+    --blue-royal: #4a6fa5;
+    --text-light: #e0e0e0;
+    --border: #333;
+    --red: #cf6679;
+    --green: #4caf50;
+}
+body { background: var(--bg-dark); color: var(--text-light); font-family: 'Segoe UI', sans-serif; margin:0; padding:0; }
+.container { max-width:1200px; margin:auto; padding:20px; }
+h1 { text-align:center; color:var(--gold); }
+.services-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:20px; margin-top:30px; }
+.service-card { background:var(--bg-card); padding:20px; border-radius:8px; text-align:center; border:1px solid var(--blue-royal); transition:0.3s; text-decoration:none; color:var(--text-light); font-weight:bold; cursor:pointer; }
+.service-card:hover { transform:translateY(-5px); border-color:var(--gold); box-shadow:0 0 15px rgba(255,193,7,0.2); }
+.service-card span { display:block; font-size:2em; margin-bottom:10px; }
+.btn-emergency { position:fixed; bottom:20px; left:20px; font-size:2em; padding:10px 15px; background:var(--red); color:#fff; border:none; border-radius:50%; cursor:pointer; z-index:1000; box-shadow:0 0 20px rgba(207,102,121,0.5); }
+.btn-emergency:hover { transform:scale(1.1); }
+.header-controls { display:flex; justify-content:center; gap:15px; margin-bottom:20px; flex-wrap:wrap; }
+.btn { padding:10px 15px; border:none; border-radius:6px; cursor:pointer; font-weight:bold; transition:0.3s; }
+.btn-danger { background:var(--red); color:#fff; }
+.btn-blue { background:var(--blue-royal); color:#fff; }
+.btn-gold { background:var(--gold); color:#000; }
+.modal { position:fixed; z-index:2000; left:0; top:0; width:100%; height:100%; overflow:auto; background:rgba(0,0,0,0.7); display:none; justify-content:center; align-items:center; }
+.modal-content { background:var(--bg-card); padding:20px; border-radius:8px; width:90%; max-width:500px; border:1px solid var(--gold); }
+.close-btn { float:left; font-size:1.5em; font-weight:bold; cursor:pointer; color:#fff; }
+.form-group { margin-bottom:15px; }
+.form-group label { display:block; margin-bottom:5px; }
+.form-group input, .form-group select, .form-group textarea { width:100%; padding:8px 10px; border-radius:4px; border:1px solid var(--border); background:#2a2a2a; color:#fff; }
+.emergency-options { display:flex; flex-wrap:wrap; gap:8px; margin:10px 0; }
+.emergency-options button { flex:1; min-width:80px; padding:8px; border:1px solid var(--red); background:transparent; color:#fff; border-radius:4px; cursor:pointer; transition:0.3s; }
+.emergency-options button:hover { background:var(--red); }
+    </style>
+</head>
+<body>
+    <button onclick="handleEmergency()" class="btn-emergency">🚨</button>
+    <div class="header-controls">
+        <button onclick="logoutTourist()" class="btn btn-danger">🚪 خروج</button>
+        <button onclick="openComplaintModal()" class="btn btn-blue">📝 شكوى / اقتراح</button>
+        <button onclick="window.location.href='chats_list.html'" class="btn btn-gold">💬 المحادثات</button>
+    </div>
+    <div class="container">
+        <h1>مرحباً بك في مصر! 👋</h1>
+        <div class="services-grid">
+            <a href="eye.html" class="service-card"><span>🗺️</span> المعالم</a>
+            <a href="assistants_cards.html?role=GUIDE" class="service-card"><span>👤</span> المرشدين</a>
+            <a href="assistants_cards.html?role=COMPANION" class="service-card"><span>♿</span> المرافقين</a>
+            <a href="assistants_cards.html?role=DRIVER" class="service-card"><span>🚗</span> السائقين</a>
+            <a href="hotels.html" class="service-card"><span>🏨</span> الفنادق</a>
+            <a href="restaurants.html" class="service-card"><span>🍴</span> المطاعم</a>
+            <a href="stores.html" class="service-card"><span>🛍️</span> المحلات</a>
+            <a href="gemini_chat_bot.html" class="service-card" style="border-color:var(--gold);"><span>🤖</span> البوت السياحي</a>
+        </div>
+    </div>
+
+    <!-- مودال الشكوى -->
+    <div id="complaintModal" class="modal">
+        <div class="modal-content">
+            <span class="close-btn" onclick="closeModal('complaintModal')">×</span>
+            <h2>📝 شكوى أو اقتراح</h2>
+            <form id="complaintForm">
+                <div class="form-group"><label>الاسم:</label><input type="text" id="complaintName" required></div>
+                <div class="form-group"><label>رقم الهاتف:</label><input type="tel" id="complaintPhone" required></div>
+                <div class="form-group"><label>النوع:</label><select id="complaintType"><option>شكوى</option><option>اقتراح</option></select></div>
+                <div class="form-group"><label>التفاصيل:</label><textarea id="complaintMessage" rows="4" required></textarea></div>
+                <button type="submit" class="btn btn-blue">💾 إرسال</button>
+                <p id="complaintResult"></p>
+            </form>
+        </div>
+    </div>
+
+    <!-- مودال الطوارئ -->
+    <div id="emergencyModal" class="modal">
+        <div class="modal-content">
+            <span class="close-btn" onclick="closeModal('emergencyModal')">×</span>
+            <h2>🚨 بلاغ طارئ</h2>
+            <p>اختر نوع المشكلة:</p>
+            <div class="emergency-options">
+                <button onclick="selectEmergency('مشكلة صحية')">🏥 صحي</button>
+                <button onclick="selectEmergency('حادث')">🚗 حادث</button>
+                <button onclick="selectEmergency('ضياع')">🧳 ضياع</button>
+                <button onclick="selectEmergency('سرقة')">🔒 سرقة</button>
+                <button onclick="selectEmergency('أخرى')">❓ أخرى</button>
+            </div>
+            <div class="form-group" style="margin-top:10px;">
+                <label>تفاصيل إضافية:</label>
+                <textarea id="emergencyDetails" rows="3" placeholder="اكتب ما حدث..."></textarea>
+            </div>
+            <button id="sendEmergencyBtn" class="btn btn-danger" style="width:100%;">📡 إرسال البلاغ</button>
+            <p id="emergencyResult"></p>
+        </div>
+    </div>
+
+    <script>
+        const firebaseConfig = {
+            apiKey: "AIzaSyDpVqFWJfB4rA2-NA4QIl1w07e2LFQaYic",
+            authDomain: "tourguideapp-313c1.firebaseapp.com",
+            databaseURL: "https://tourguideapp-313c1-default-rtdb.firebaseio.com",
+            projectId: "tourguideapp-313c1",
+            storageBucket: "tourguideapp-313c1.appspot.com",
+            messagingSenderId: "1036127588385",
+            appId: "1:1036127588385:web:d144dba8f70fe094395360"
+        };
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.database();
+
+        // التحقق من بيانات السائح
+        const touristData = JSON.parse(sessionStorage.getItem('touristData') || '{}');
+        if (!touristData.name) {
+            alert('⚠️ يرجى تسجيل الدخول أولاً.');
+            window.location.href = 'index.html';
+        }
+
+        function closeModal(id) { document.getElementById(id).style.display = 'none'; }
+        function openComplaintModal() { document.getElementById('complaintModal').style.display = 'flex'; }
+        function logoutTourist() { sessionStorage.clear(); window.location.href = 'index.html'; }
+
+        // الطوارئ
+        let selectedEmergency = '';
+        function selectEmergency(type) { selectedEmergency = type; document.getElementById('emergencyDetails').focus(); }
+
+        function handleEmergency() {
+            document.getElementById('emergencyModal').style.display = 'flex';
+            document.getElementById('emergencyDetails').value = '';
+            document.getElementById('emergencyResult').textContent = '';
+            selectedEmergency = '';
+        }
+
+        document.getElementById('sendEmergencyBtn').addEventListener('click', function() {
+            const details = document.getElementById('emergencyDetails').value.trim();
+            if (!selectedEmergency && !details) {
+                alert('الرجاء اختيار نوع المشكلة أو كتابة التفاصيل.');
+                return;
+            }
+            const confirmMsg = `🚨 تأكيد بلاغ الطوارئ\nالنوع: ${selectedEmergency || 'غير محدد'}\nالتفاصيل: ${details || 'غير مذكورة'}\n\nهل أنت متأكد من إرسال البلاغ؟`;
+            if (!confirm(confirmMsg)) return;
+
+            const logId = Date.now().toString();
+            const logData = {
+                id: logId,
+                type: selectedEmergency || 'غير محدد',
+                details: details,
+                name: touristData.name || 'غير معروف',
+                phone: touristData.phone || 'غير محدد',
+                emergencyPhone: touristData.emergencyPhone || '',
+                ticketCode: sessionStorage.getItem('currentTicket') || '',
+                time: new Date().toLocaleString('ar-EG', { timeZone: 'Africa/Cairo' }),
+                status: 'جديد'
+            };
+            // إضافة الموقع إذا أمكن
+            if (navigator.geolocation) {
+                navigator.geolocation.getCurrentPosition(pos => {
+                    logData.location = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+                    logData.gMapsURL = `https://www.google.com/maps?q=${pos.coords.latitude},${pos.coords.longitude}`;
+                    sendEmergency(logData);
+                }, () => { sendEmergency(logData); });
+            } else { sendEmergency(logData); }
+        });
+
+        function sendEmergency(data) {
+            db.ref('emergencies/' + data.id).set(data).then(() => {
+                document.getElementById('emergencyResult').textContent = '✅ تم إرسال البلاغ بنجاح!';
+                document.getElementById('emergencyResult').style.color = '#4caf50';
+                setTimeout(() => {
+                    alert('سيتم تحويلك للاتصال بالطوارئ: 999');
+                    window.location.href = 'tel:999';
+                }, 1000);
+            }).catch(err => {
+                document.getElementById('emergencyResult').textContent = '❌ فشل الإرسال';
+                document.getElementById('emergencyResult').style.color = '#cf6679';
+                console.error(err);
+            });
+        }
+
+        // الشكوى
+        document.getElementById('complaintForm').addEventListener('submit', function(e) {
+            e.preventDefault();
+            const data = {
+                id: Date.now().toString(),
+                name: document.getElementById('complaintName').value.trim(),
+                phone: document.getElementById('complaintPhone').value.trim(),
+                type: document.getElementById('complaintType').value,
+                message: document.getElementById('complaintMessage').value.trim(),
+                ticketCode: sessionStorage.getItem('currentTicket'),
+                time: new Date().toLocaleString('ar-EG', { timeZone: 'Africa/Cairo' })
+            };
+            db.ref('complaints/' + data.id).set(data).then(() => {
+                document.getElementById('complaintResult').textContent = '✔️ تم الإرسال';
+                document.getElementById('complaintResult').style.color = '#4caf50';
+                setTimeout(() => closeModal('complaintModal'), 1500);
+            }).catch(() => {
+                document.getElementById('complaintResult').textContent = '❌ خطأ';
+                document.getElementById('complaintResult').style.color = '#cf6679';
+            });
+        });
+    </script>
+</body>
+</html>

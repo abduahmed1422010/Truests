@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>إدارة المساعدين</title>
+<style>
+:root {
+    --bg-dark: #121212;
+    --bg-card: #1f1f1f;
+    --gold: #ffc107;
+    --blue-royal: #4a6fa5;
+    --text-light: #e0e0e0;
+    --red: #cf6679;
+    --border: #333;
+}
+body { background: var(--bg-dark); color: var(--text-light); font-family: 'Segoe UI', sans-serif; margin:0; padding:0; }
+.header-controls { display: flex; justify-content: flex-start; padding: 15px; background: var(--bg-card); border-bottom: 1px solid var(--border); gap: 10px; flex-wrap: wrap; }
+.btn { padding: 8px 15px; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; text-decoration: none; transition: 0.3s; }
+.btn-blue { background: var(--blue-royal); color: #fff; }
+.btn-blue:hover { background: #3b5b82; }
+.btn-danger { background: var(--red); color: #fff; }
+.container { max-width: 1200px; margin: 20px auto; padding: 0 20px; }
+h1 { color: var(--gold); text-align: center; border-bottom: 2px solid var(--blue-royal); padding-bottom: 10px; }
+.filters { display: flex; gap: 15px; margin: 20px 0; flex-wrap: wrap; align-items: center; }
+.filters select, .filters input { padding: 8px 12px; border-radius: 5px; border: 1px solid var(--blue-royal); background: #2a2a2a; color: #fff; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 20px; }
+.card { background: var(--bg-card); padding: 15px; border-radius: 8px; border: 1px solid var(--blue-royal); transition: 0.3s; display: flex; flex-direction: column; }
+.card:hover { border-color: var(--gold); transform: translateY(-3px); }
+.card img { width: 70px; height: 70px; border-radius: 50%; object-fit: cover; border: 2px solid var(--gold); margin-left: 15px; }
+.card-header { display: flex; align-items: center; margin-bottom: 10px; }
+.card-header h3 { color: var(--gold); margin: 0; }
+.card-actions { margin-top: 10px; display: flex; gap: 8px; flex-wrap: wrap; }
+.no-data { text-align: center; color: var(--gold); margin-top: 50px; display: none; }
+</style>
+</head>
+<body>
+<div class="header-controls">
+    <a href="manager_dashboard.html" class="btn btn-blue">🔙 لوحة المدير</a>
+</div>
+<div class="container">
+    <h1>👤 إدارة المساعدين</h1>
+    <div class="filters">
+        <select id="roleFilter">
+            <option value="">جميع الأدوار</option>
+            <option value="GUIDE">مرشد</option>
+            <option value="COMPANION">مرافق</option>
+            <option value="DRIVER">سائق</option>
+        </select>
+        <input type="text" id="searchInput" placeholder="بحث بالاسم...">
+        <button onclick="loadAssistants()" class="btn btn-blue">🔄 تحديث</button>
+    </div>
+    <div id="loader" style="text-align:center;color:var(--gold);display:none;">جاري التحميل...</div>
+    <div class="grid" id="cardsGrid"></div>
+    <p id="noData" class="no-data">لا يوجد مساعدين.</p>
+</div>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.1.0/firebase-app.js";
+import { getDatabase, ref, get, remove } from "https://www.gstatic.com/firebasejs/10.1.0/firebase-database.js";
+const firebaseConfig = {
+    apiKey: "AIzaSyDpVqFWJfB4rA2-NA4QIl1w07e2LFQaYic",
+    authDomain: "tourguideapp-313c1.firebaseapp.com",
+    databaseURL: "https://tourguideapp-313c1-default-rtdb.firebaseio.com",
+    projectId: "tourguideapp-313c1",
+    storageBucket: "tourguideapp-313c1.appspot.com",
+    messagingSenderId: "1036127588385",
+    appId: "1:1036127588385:web:d144dba8f70fe094395360"
+};
+const app = initializeApp(firebaseConfig);
+const db = getDatabase(app);
+const ROLES = { GUIDE:'assistants_guides', COMPANION:'assistants_companions', DRIVER:'assistants_drivers' };
+
+window.loadAssistants = async function() {
+    const grid = document.getElementById('cardsGrid');
+    const loader = document.getElementById('loader');
+    const noData = document.getElementById('noData');
+    const roleFilter = document.getElementById('roleFilter').value;
+    const search = document.getElementById('searchInput').value.toLowerCase();
+    loader.style.display = 'block';
+    grid.innerHTML = '';
+    noData.style.display = 'none';
+
+    let allData = [];
+    const keys = roleFilter ? [ROLES[roleFilter]] : Object.values(ROLES);
+    for (const key of keys) {
+        const snap = await get(ref(db, key));
+        if (snap.exists()) allData.push(...Object.values(snap.val()));
+    }
+    loader.style.display = 'none';
+    if (search) allData = allData.filter(a => (a.name||'').toLowerCase().includes(search));
+    if (!allData.length) { noData.style.display = 'block'; return; }
+
+    allData.forEach(a => {
+        const card = document.createElement('div');
+        card.className = 'card';
+        const imgSrc = (a.img && a.img.startsWith('data:image')) ? a.img : 'https://via.placeholder.com/70/4a6fa5/ffffff?text=👤';
+        let details = '';
+        if (a.groupLimit) details = `تخصص: ${a.guideType||'عام'} | مجموعة: ${a.groupLimit} | السعر: ${a.price}`;
+        else if (a.specialization) details = `تخصص: ${a.specialization} | يوم: ${a.priceDay} | ساعة: ${a.priceHour}`;
+        else if (a.cityPrice) details = `داخل: ${a.cityPrice} | خارج: ${a.outCityPrice}`;
+        card.innerHTML = `
+            <div class="card-header">
+                <img src="${imgSrc}" alt="${a.name}">
+                <div><h3>${a.name}</h3><small style="color:#aaa;">${details}</small></div>
+            </div>
+            <div style="flex:1;margin-bottom:10px;">${a.about || ''}</div>
+            <div class="card-actions">
+                <button onclick="deleteAssistant('${a.appId}')" class="btn btn-danger">🗑️ حذف</button>
+                <a href="chat_page.html?code=${a.appId}&name=${encodeURIComponent(a.name)}&showClear=1" class="btn btn-blue" target="_blank">💬 شات</a>
+            </div>
+        `;
+        grid.appendChild(card);
+    });
+};
+
+window.deleteAssistant = async function(appId) {
+    if (!confirm('حذف هذا المساعد؟')) return;
+    let found = false;
+    for (const key of Object.values(ROLES)) {
+        const snap = await get(ref(db, key));
+        if (snap.exists()) {
+            const data = snap.val();
+            for (const k in data) {
+                if (data[k].appId === appId) {
+                    await remove(ref(db, `${key}/${k}`));
+                    found = true;
+                    break;
+                }
+            }
+        }
+        if (found) break;
+    }
+    if (found) { alert('تم الحذف'); loadAssistants(); }
+    else alert('لم يتم العثور على المساعد.');
+};
+
+document.getElementById('roleFilter').addEventListener('change', loadAssistants);
+document.getElementById('searchInput').addEventListener('input', loadAssistants);
+document.addEventListener('DOMContentLoaded', loadAssistants);
+</script>
+</body>
+</html>

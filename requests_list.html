@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>مراجعة طلبات التوظيف</title>
+<style>
+:root {
+    --bg-dark: #121212;
+    --bg-card: #1f1f1f;
+    --gold: #ffc107;
+    --blue-royal: #4a6fa5;
+    --text-light: #e0e0e0;
+    --red: #cf6679;
+    --green: #4caf50;
+    --border: #333;
+}
+body { background: var(--bg-dark); color: var(--text-light); font-family: 'Segoe UI', sans-serif; margin:0; padding:0; }
+.header-controls { display: flex; justify-content: flex-start; padding: 15px; background: var(--bg-card); border-bottom: 1px solid var(--border); gap: 10px; flex-wrap: wrap; }
+.btn { padding: 8px 15px; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; text-decoration: none; transition: 0.3s; }
+.btn-blue { background: var(--blue-royal); color: #fff; }
+.btn-blue:hover { background: #3b5b82; }
+.btn-green { background: var(--green); color: #000; }
+.btn-danger { background: var(--red); color: #fff; }
+.container { max-width: 1200px; margin: 20px auto; padding: 0 20px; }
+h1 { color: var(--gold); text-align: center; border-bottom: 2px solid var(--blue-royal); padding-bottom: 10px; }
+.tabs { display: flex; gap: 5px; margin: 20px 0; border-bottom: 2px solid var(--gold); flex-wrap: wrap; }
+.tab-btn { padding: 10px 20px; border: none; background: transparent; color: var(--text-light); font-weight: bold; cursor: pointer; border-radius: 8px 8px 0 0; transition: 0.3s; }
+.tab-btn.active { background: var(--gold); color: #000; }
+.tab-btn:hover { background: var(--blue-royal); color: #fff; }
+table { width: 100%; border-collapse: collapse; margin-top: 15px; }
+th, td { border: 1px solid var(--border); padding: 10px; text-align: center; }
+th { background: var(--blue-royal); color: #fff; }
+tr:nth-child(even) { background: #1a1a1a; }
+tr:hover { background: #2a2a2a; }
+.badge { padding: 4px 10px; border-radius: 4px; font-weight: bold; }
+.badge-review { background: #ffeb3b; color: #000; }
+.badge-accepted { background: var(--green); color: #000; }
+.badge-rejected { background: var(--red); color: #fff; }
+.badge-completed { background: var(--blue-royal); color: #fff; }
+.no-data { text-align: center; color: var(--gold); margin-top: 50px; display: none; }
+.modal { display: none; position: fixed; top:0; left:0; width:100%; height:100%; background: rgba(0,0,0,0.8); justify-content:center; align-items:center; z-index:1000; }
+.modal-content { background: var(--bg-card); padding: 20px; border-radius: 8px; max-width: 90%; max-height: 90%; overflow: auto; border: 1px solid var(--gold); }
+.modal-content h2 { color: var(--gold); }
+.modal-close { float: left; background: var(--red); color: #fff; border: none; padding: 5px 10px; border-radius: 4px; cursor: pointer; }
+</style>
+</head>
+<body>
+<div class="header-controls">
+    <a href="manager_dashboard.html" class="btn btn-blue">🏠 الرئيسية</a>
+    <button onclick="loadRequests()" class="btn btn-blue">🔄 تحديث</button>
+</div>
+<div class="container">
+    <h1>📝 طلبات التوظيف</h1>
+    <div class="tabs">
+        <button class="tab-btn active" data-tab="review">قيد المراجعة</button>
+        <button class="tab-btn" data-tab="accepted">مقبولة</button>
+        <button class="tab-btn" data-tab="archive">الأرشيف</button>
+    </div>
+    <div id="loader" style="text-align:center;color:var(--gold);display:none;">جاري التحميل...</div>
+    <table><thead><tr><th>#</th><th>المتقدم</th><th>الوظيفة</th><th>الحالة</th><th>الإجراءات</th></tr></thead><tbody id="requestsBody"></tbody></table>
+    <p id="noData" class="no-data">لا توجد طلبات في هذا التبويب.</p>
+</div>
+<div id="filesModal" class="modal">
+    <div class="modal-content">
+        <button class="modal-close" onclick="document.getElementById('filesModal').style.display='none';">✖</button>
+        <h2>📑 ملفات الطلب</h2>
+        <div id="filesContainer"></div>
+    </div>
+</div>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.1.0/firebase-app.js";
+import { getDatabase, ref, get, update, remove } from "https://www.gstatic.com/firebasejs/10.1.0/firebase-database.js";
+const firebaseConfig = {
+    apiKey: "AIzaSyDpVqFWJfB4rA2-NA4QIl1w07e2LFQaYic",
+    authDomain: "tourguideapp-313c1.firebaseapp.com",
+    databaseURL: "https://tourguideapp-313c1-default-rtdb.firebaseio.com",
+    projectId: "tourguideapp-313c1",
+    storageBucket: "tourguideapp-313c1.appspot.com",
+    messagingSenderId: "1036127588385",
+    appId: "1:1036127588385:web:d144dba8f70fe094395360"
+};
+const app = initializeApp(firebaseConfig);
+const db = getDatabase(app);
+let currentTab = 'review';
+
+window.loadRequests = async function() {
+    const tbody = document.getElementById('requestsBody');
+    const loader = document.getElementById('loader');
+    const noData = document.getElementById('noData');
+    loader.style.display = 'block';
+    tbody.innerHTML = '';
+    noData.style.display = 'none';
+
+    const snap = await get(ref(db, 'jobApplications'));
+    const data = snap.exists() ? snap.val() : {};
+    let apps = Object.entries(data).map(([k, v]) => ({ key: k, ...v }));
+    if (currentTab === 'review') apps = apps.filter(a => a.status === 'قيد المراجعة');
+    else if (currentTab === 'accepted') apps = apps.filter(a => a.status === 'تم القبول');
+    else apps = apps.filter(a => a.status === 'تم الرفض' || a.status === 'تم الاكتمال');
+
+    loader.style.display = 'none';
+    if (!apps.length) { noData.style.display = 'block'; return; }
+
+    apps.forEach((app, i) => {
+        const tr = document.createElement('tr');
+        let badge = 'badge-review';
+        if (app.status === 'تم القبول') badge = 'badge-accepted';
+        else if (app.status === 'تم الرفض') badge = 'badge-rejected';
+        else if (app.status === 'تم الاكتمال') badge = 'badge-completed';
+        const roleName = { GUIDE: 'مرشد', COMPANION: 'مرافق', DRIVER: 'سائق' }[app.roleKey] || app.roleKey;
+        tr.innerHTML = `
+            <td>${app.id || i+1}</td>
+            <td>${app.fullName || '-'}</td>
+            <td>${roleName}</td>
+            <td><span class="badge ${badge}">${app.status}</span></td>
+            <td>
+                <button onclick="viewFiles('${app.key}')" class="btn btn-blue" style="padding:4px 8px;">📂</button>
+                ${app.status === 'قيد المراجعة' ? `
+                    <button onclick="updateStatus('${app.key}','تم القبول')" class="btn btn-green" style="padding:4px 8px;">✅</button>
+                    <button onclick="updateStatus('${app.key}','تم الرفض')" class="btn btn-danger" style="padding:4px 8px;">❌</button>
+                ` : ''}
+                <button onclick="deleteRequest('${app.key}')" class="btn btn-danger" style="padding:4px 8px;">🗑️</button>
+            </td>
+        `;
+        tbody.appendChild(tr);
+    });
+};
+
+window.updateStatus = async function(key, status) {
+    if (confirm(`تغيير الحالة إلى "${status}"؟`)) {
+        await update(ref(db, `jobApplications/${key}`), { status });
+        loadRequests();
+    }
+};
+
+window.deleteRequest = async function(key) {
+    if (confirm('حذف هذا الطلب؟')) {
+        await remove(ref(db, `jobApplications/${key}`));
+        loadRequests();
+    }
+};
+
+window.viewFiles = async function(key) {
+    const snap = await get(ref(db, `jobApplications/${key}`));
+    const app = snap.val();
+    if (!app || !app.files) { alert('لا توجد ملفات.'); return; }
+    const container = document.getElementById('filesContainer');
+    container.innerHTML = '';
+    for (const f in app.files) {
+        const label = f.replace('idFront','الهوية وجه').replace('idBack','الهوية ظهر').replace('cv','السيرة الذاتية')
+                       .replace('licenseFront','رخصة وجه').replace('licenseBack','رخصة ظهر')
+                       .replace('companionCard','كارنيه').replace('driverLicenseFront','رخصة قيادة وجه')
+                       .replace('driverLicenseBack','رخصة قيادة ظهر');
+        const files = app.files[f] || [];
+        files.forEach(url => {
+            const div = document.createElement('div');
+            div.style.margin = '10px 0';
+            div.innerHTML = `<strong>${label}</strong><br>`;
+            if (f === 'cv') {
+                div.innerHTML += `<a href="${url}" target="_blank" class="btn btn-blue" style="display:inline-block;margin-top:5px;">📄 فتح</a>`;
+            } else {
+                div.innerHTML += `<img src="${url}" style="max-width:200px;max-height:200px;border-radius:4px;border:1px solid var(--gold);margin-top:5px;">`;
+            }
+            container.appendChild(div);
+        });
+    }
+    document.getElementById('filesModal').style.display = 'flex';
+};
+
+document.querySelectorAll('.tab-btn').forEach(btn => {
+    btn.onclick = function() {
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        this.classList.add('active');
+        currentTab = this.dataset.tab;
+        loadRequests();
+    };
+});
+
+document.getElementById('filesModal').addEventListener('click', function(e) {
+    if (e.target === this) this.style.display = 'none';
+});
+
+document.addEventListener('DOMContentLoaded', loadRequests);
+</script>
+</body>
+</html>

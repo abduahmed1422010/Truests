@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>الشكاوى والاقتراحات</title>
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+    <style>
+:root {
+    --bg-dark: #121212;
+    --bg-card: #1f1f1f;
+    --gold: #ffc107;
+    --blue-royal: #4a6fa5;
+    --text-light: #e0e0e0;
+    --red: #cf6679;
+    --border: #333;
+}
+body { background: var(--bg-dark); color: var(--text-light); font-family: 'Segoe UI', sans-serif; margin:0; padding:0; }
+.header-controls { display: flex; justify-content: flex-start; padding: 15px; background: var(--bg-card); border-bottom: 1px solid var(--border); gap: 10px; }
+.btn { padding: 8px 15px; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; text-decoration: none; transition: 0.3s; }
+.btn-blue { background: var(--blue-royal); color: #fff; }
+.btn-blue:hover { background: #3b5b82; }
+.btn-danger { background: var(--red); color: #fff; }
+.container { max-width: 1200px; margin: 20px auto; padding: 0 20px; }
+h1 { color: var(--gold); text-align: center; border-bottom: 2px solid var(--blue-royal); padding-bottom: 10px; }
+table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+th, td { border: 1px solid var(--border); padding: 10px; text-align: center; }
+th { background: var(--blue-royal); color: #fff; }
+tr:nth-child(even) { background: #1a1a1a; }
+tr:hover { background: #2a2a2a; }
+.badge { padding: 4px 10px; border-radius: 4px; font-weight: bold; }
+.badge-complaint { background: var(--red); color: #fff; }
+.badge-suggestion { background: var(--gold); color: #000; }
+.no-data { text-align: center; color: var(--gold); margin-top: 50px; display: none; }
+    </style>
+</head>
+<body>
+    <div class="header-controls">
+        <a href="manager_dashboard.html" class="btn btn-blue">🔙 لوحة المدير</a>
+        <button onclick="displayComplaints()" class="btn btn-blue">🔄 تحديث</button>
+    </div>
+    <div class="container">
+        <h1>📧 الشكاوى والاقتراحات</h1>
+        <table>
+            <thead><tr><th>#</th><th>الاسم</th><th>الهاتف</th><th>النوع</th><th>الرسالة</th><th>الوقت</th><th>الإجراء</th></tr></thead>
+            <tbody id="complaintsBody"></tbody>
+        </table>
+        <p id="noData" class="no-data">لا توجد شكاوى أو اقتراحات.</p>
+    </div>
+    <script>
+        const firebaseConfig = {
+            apiKey: "AIzaSyDpVqFWJfB4rA2-NA4QIl1w07e2LFQaYic",
+            authDomain: "tourguideapp-313c1.firebaseapp.com",
+            databaseURL: "https://tourguideapp-313c1-default-rtdb.firebaseio.com",
+            projectId: "tourguideapp-313c1",
+            storageBucket: "tourguideapp-313c1.firebasestorage.app",
+            messagingSenderId: "1036127588385",
+            appId: "1:1036127588385:web:d144dba8f70fe094395360"
+        };
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.database();
+
+        function displayComplaints() {
+            const tbody = document.getElementById('complaintsBody');
+            const noData = document.getElementById('noData');
+            tbody.innerHTML = '';
+            db.ref('complaints').once('value').then(snap => {
+                const data = snap.val();
+                if (!data) { noData.style.display = 'block'; return; }
+                noData.style.display = 'none';
+                Object.values(data).forEach(c => {
+                    const tr = document.createElement('tr');
+                    const badge = c.type === 'شكوى' ? 'badge-complaint' : 'badge-suggestion';
+                    tr.innerHTML = `
+                        <td>${c.id || '-'}</td>
+                        <td>${c.name || 'غير محدد'}</td>
+                        <td>${c.phone || 'غير محدد'}</td>
+                        <td><span class="badge ${badge}">${c.type}</span></td>
+                        <td style="max-width:200px;word-wrap:break-word;">${c.message || ''}</td>
+                        <td>${c.time || ''}</td>
+                        <td><button onclick="deleteComplaint('${c.id}')" class="btn" style="background:var(--red);color:#fff;padding:4px 10px;">🗑️</button></td>
+                    `;
+                    tbody.appendChild(tr);
+                });
+            });
+        }
+
+        window.deleteComplaint = function(id) {
+            if (confirm('حذف هذه الرسالة؟')) {
+                db.ref('complaints/' + id).remove().then(() => displayComplaints());
+            }
+        };
+
+        document.addEventListener('DOMContentLoaded', displayComplaints);
+    </script>
+</body>
+</html>
